@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Secure Voting Portal | Holographic Terminal</title>
+    <link rel="stylesheet" href="/css/style.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <style>
+        #voter-container {
+            display: grid;
+            grid-template-rows: auto 1fr auto;
+            height: 100vh;
+            position: relative;
+        }
+
+        #voter-canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+            border-top: 1px solid rgba(255, 255, 255, 0.35);
+            border-bottom: 1px solid rgba(114, 137, 171, 0.28);
+            background: radial-gradient(circle at 50% 20%, rgba(255, 255, 255, 0.65) 0%, rgba(222, 233, 247, 0.8) 42%, rgba(197, 212, 232, 0.92) 100%);
+        }
+
+        /* HUD Overlay */
+        .hud-overlay {
+            position: absolute;
+            top: 100px;
+            left: 40px;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        .hud-box {
+            background: linear-gradient(145deg, rgba(237, 243, 251, 0.92), rgba(217, 226, 239, 0.85));
+            border-left: 3px solid var(--accent);
+            padding: 20px;
+            margin-bottom: 20px;
+            backdrop-filter: blur(8px);
+            border-radius: 16px;
+            box-shadow:
+                -8px -8px 16px var(--clay-highlight),
+                10px 10px 16px var(--clay-shadow);
+        }
+
+        .hud-box h4 { font-size: 10px; text-transform: uppercase; letter-spacing: 2px; color: var(--accent); margin-bottom: 8px; }
+        .hud-box p { font-size: 13px; margin: 0; color: var(--text-primary); }
+
+        /* Voter Identity Panel (The "Personal" Part) */
+        .voter-identity {
+            position: absolute;
+            top: 100px;
+            right: 40px;
+            width: 300px;
+            display: none;
+            z-index: 10;
+        }
+
+        .voter-identity.active { display: block; animation: slideIn 0.5s ease-out; }
+
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateX(30px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+
+        .biometric-scan {
+            height: 2px;
+            background: var(--accent);
+            box-shadow: 0 0 15px var(--accent);
+            margin: 15px 0;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .biometric-scan::after {
+            content: '';
+            position: absolute;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, #fff, transparent);
+            animation: scan 2s infinite;
+        }
+
+        @keyframes scan { to { left: 100%; } }
+
+        /* Bottom Controls */
+        #voter-controls {
+            padding: 32px 60px;
+            background: linear-gradient(145deg, rgba(237, 243, 251, 0.94), rgba(217, 226, 239, 0.9));
+            border-top: 1px solid var(--glass-border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 40px;
+            backdrop-filter: blur(20px);
+        }
+
+        .voter-input-section {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            width: 350px;
+        }
+
+        .selected-badge {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            padding: 12px 24px;
+            border-radius: 12px;
+            background: linear-gradient(145deg, #eef4fc, #d9e3ef);
+            border: 1px solid var(--glass-border);
+            opacity: 0;
+            transition: all 0.3s;
+        }
+
+        .selected-badge.active { opacity: 1; border-color: var(--accent); }
+
+        body.light-theme #voter-canvas {
+            border-top-color: rgba(159, 182, 214, 0.32);
+            border-bottom-color: rgba(2, 4, 8, 0.55);
+            background: radial-gradient(circle at 50% 20%, rgba(37, 57, 89, 0.45) 0%, rgba(12, 21, 38, 0.72) 52%, rgba(7, 12, 22, 0.92) 100%);
+        }
+
+        body.light-theme .hud-box {
+            background: linear-gradient(145deg, rgba(23, 36, 58, 0.95), rgba(13, 22, 39, 0.9));
+            box-shadow:
+                -8px -8px 16px #22324d,
+                10px 10px 16px #000103;
+        }
+
+        body.light-theme #voter-controls {
+            background: linear-gradient(145deg, rgba(19, 30, 50, 0.94), rgba(10, 18, 33, 0.92));
+        }
+
+        body.light-theme .selected-badge {
+            background: linear-gradient(145deg, #1a2a44, #111c30);
+            border-color: rgba(143, 167, 204, 0.24);
+        }
+
+        @media (max-width: 980px) {
+            .hud-overlay,
+            .voter-identity {
+                display: none !important;
+            }
+
+            #election-select {
+                width: 100% !important;
+                min-width: 0;
+            }
+
+            #voter-controls {
+                padding: 18px;
+                flex-wrap: wrap;
+            }
+
+            .voter-input-section {
+                width: 100%;
+            }
+
+            .selected-badge {
+                width: 100%;
+            }
+
+            #cast-vote-btn {
+                width: 100% !important;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="animated-bg" id="bg"></div>
+
+    <div id="voter-container">
+        <header>
+            <div class="logo">
+                <div class="logo-icon">V</div>
+                <span>Holographic Booth</span>
+            </div>
+            <select id="election-select" class="glass-input" style="width: 350px;" onchange="onElectionChange(this.value)">
+                <option value="">Awaiting Election Uplink...</option>
+            </select>
+            <div class="nav-links">
+                <a href="/index.html">Exit</a>
+                <a href="/results.html">Results</a>
+            </div>
+        </header>
+
+        <!-- 3D Explanation HUD -->
+        <div class="hud-overlay">
+            <div class="hud-box">
+                <h4>System Status</h4>
+                <p>Environment: Secure 3D Chamber</p>
+                <p>Connection: Encrypted Peer-to-Peer</p>
+            </div>
+            <div class="hud-box" style="border-color: #64748b;">
+                <h4>Interface Controls</h4>
+                <p>Drag to orbit chamber</p>
+                <p>Scroll to zoom view</p>
+                <p>Click card to establish link</p>
+            </div>
+        </div>
+
+        <!-- Personal Voter Identity Panel -->
+        <div class="voter-identity glass-panel" id="voter-card">
+            <div style="padding: 24px;">
+                <div style="display:flex; align-items:center; gap:12px; margin-bottom:12px;">
+                    <div style="width:40px; height:40px; border-radius:50%; background:var(--accent); display:flex; align-items:center; justify-content:center; font-weight:900;">ID</div>
+                    <div>
+                        <div style="font-size:14px; font-weight:800;" id="display-voter-id">VOTER_UNKNOWN</div>
+                        <div style="font-size:10px; color:var(--success);">IDENTITY VERIFIED</div>
+                    </div>
+                </div>
+                <div class="biometric-scan"></div>
+                <div style="font-size:11px; color:var(--text-secondary); line-height:1.4;">
+                    Secure session established. Your vote is mathematically anonymous and cryptographically signed.
+                </div>
+            </div>
+        </div>
+
+        <canvas id="voter-canvas"></canvas>
+
+        <div id="voter-controls">
+            <div class="voter-input-section">
+                <label style="font-size:10px; font-weight:800; color:var(--accent); letter-spacing:1px;">IDENTIFICATION PROTOCOL</label>
+                <input type="text" id="voter-id-input" class="glass-input" placeholder="Enter Access ID" oninput="updateVoterID(this.value)">
+            </div>
+
+            <div class="selected-badge" id="sel-badge">
+                <div id="sel-color" style="width:12px; height:12px; border-radius:50%; background:var(--accent); box-shadow: 0 0 10px var(--accent);"></div>
+                <div style="flex:1;">
+                    <div id="sel-name" style="font-size:14px; font-weight:700;">No Candidate Linked</div>
+                    <div id="sel-party" style="font-size:11px; color:var(--text-secondary);">Select from 3D Chamber</div>
+                </div>
+            </div>
+
+            <button class="glass-btn primary" id="cast-vote-btn" onclick="castVote()" disabled style="width: 220px; height: 50px;">
+                <span id="btn-text">TRANSMIT BALLOT</span>
+            </button>
+        </div>
+    </div>
+
+    <button class="theme-toggle-btn" onclick="toggleTheme()" id="theme-btn">&#x1F319;</button>
+    <div id="toast" class="toast"></div>
+
+    <script src="/js/voting-engine.js"></script>
+    <script src="/js/three-setup.js"></script>
+    <script src="/js/candidate-card.js"></script>
+    <script src="/js/voter-scene.js"></script>
+    <script>
+        let selectedCandidate = null;
+        let currentElectionId = null;
+
+        async function init() {
+            const res = await API.listElections();
+            const select = document.getElementById('election-select');
+            if (res.elections && res.elections.length > 0) {
+                select.innerHTML = '<option value="">Select Target Election</option>' +
+                    res.elections.filter(e => e.active).map(e => `<option value="${e.id}">${e.name}</option>`).join('');
+            }
+        }
+
+        function updateVoterID(val) {
+            const card = document.getElementById('voter-card');
+            const display = document.getElementById('display-voter-id');
+            if(val.trim().length > 2) {
+                card.classList.add('active');
+                display.textContent = val.toUpperCase();
+            } else {
+                card.classList.remove('active');
+            }
+            checkValidity();
+        }
+
+        async function onElectionChange(id) {
+            currentElectionId = id;
+            selectedCandidate = null;
+            updateSelectionUI();
+            
+            const elec = (await API.listElections()).elections.find(e => e.id === id);
+            const candidates = elec?.candidates || [];
+            
+            // Update 3D
+            if (window.voterScene) window.voterScene.loadCandidates(candidates);
+
+            // Update Manual List
+            const list = document.getElementById('manual-cand-list');
+            if (!list) return;
+            list.innerHTML = candidates.map(c => `
+                <button class="glass-btn" style="padding: 8px 12px; font-size: 11px; justify-content: flex-start;" onclick="onCandidateSelectById('${c.id}')">
+                    <span style="width:8px; height:8px; border-radius:50%; background:${c.color}"></span>
+                    ${c.name}
+                </button>
+            `).join('') || '<p style="font-size:11px; color:var(--text-secondary);">No candidates found.</p>';
+        }
+
+        function onCandidateSelectById(id) {
+            if(window.voterScene) {
+                const card = window.voterScene.candidateCards.find(c => c.candidate.id === id);
+                if(card) window.voterScene.selectCard(card);
+            }
+        }
+
+        function onCandidateSelect(candidate) {
+            selectedCandidate = candidate;
+            updateSelectionUI();
+            checkValidity();
+        }
+        window.onCandidateSelect = onCandidateSelect;
+
+        function updateSelectionUI() {
+            const badge = document.getElementById('sel-badge');
+            if(!selectedCandidate) {
+                badge.classList.remove('active');
+                return;
+            }
+            document.getElementById('sel-name').textContent = selectedCandidate.name;
+            document.getElementById('sel-party').textContent = selectedCandidate.party || 'Independent';
+            document.getElementById('sel-color').style.background = selectedCandidate.color;
+            badge.classList.add('active');
+        }
+
+        function checkValidity() {
+            const voterId = document.getElementById('voter-id-input').value.trim();
+            const btn = document.getElementById('cast-vote-btn');
+            const btnText = document.getElementById('btn-text');
+            const darkMode = document.body.classList.contains('light-theme');
+            const isValid = selectedCandidate && voterId.length > 0;
+            
+            btn.disabled = !isValid;
+            btnText.textContent = "TRANSMIT BALLOT";
+            if(isValid) {
+                const glowColor = selectedCandidate.color || 'var(--accent)';
+                btn.style.boxShadow = darkMode
+                    ? "0 0 26px " + glowColor
+                    : "0 12px 24px rgba(207, 121, 88, 0.35), 0 0 12px " + glowColor;
+                btn.style.borderColor = darkMode ? "rgba(255, 255, 255, 0.65)" : "rgba(255, 127, 69, 0.5)";
+                btn.style.filter = "saturate(1.15)";
+            } else {
+                btn.style.boxShadow = "none";
+                btn.style.borderColor = "var(--glass-border)";
+                btn.style.filter = "none";
+            }
+        }
+
+        async function castVote() {
+            const voterId = document.getElementById('voter-id-input').value.trim();
+            const btn = document.getElementById('cast-vote-btn');
+            const btnText = document.getElementById('btn-text');
+            btn.disabled = true;
+            btnText.textContent = "TRANSMITTING...";
+
+            const res = await API.castVote(currentElectionId, selectedCandidate.id, voterId);
+            if(res.error) {
+                showToast(res.error, "error");
+                btn.disabled = false;
+                btnText.textContent = "TRANSMIT BALLOT";
+                checkValidity();
+            } else {
+                showToast("BALLOT SUCCESSFULLY TRANSMITTED");
+                setTimeout(() => window.location.href = '/results.html?election=' + currentElectionId, 1500);
+            }
+        }
+
+        function showToast(msg, type='success') {
+            const t = document.getElementById('toast');
+            t.textContent = msg; t.className = 'toast ' + type + ' show';
+            setTimeout(() => t.classList.remove('show'), 3000);
+        }
+
+        function toggleTheme() {
+            const body = document.body;
+            const isDark = body.classList.contains('light-theme');
+            if (isDark) {
+                body.classList.remove('light-theme');
+                localStorage.setItem('theme', 'dark');
+                document.getElementById('theme-btn').innerHTML = '&#x1F319;';
+                if (window.voterScene) window.voterScene.applyTheme('light');
+            } else {
+                body.classList.add('light-theme');
+                localStorage.setItem('theme', 'light');
+                document.getElementById('theme-btn').innerHTML = '&#x2600;';
+                if (window.voterScene) window.voterScene.applyTheme('dark');
+            }
+            checkValidity();
+        }
+
+        function initTheme() {
+            const theme = localStorage.getItem('theme') || 'dark';
+            if (theme === 'light') {
+                document.body.classList.add('light-theme');
+                document.getElementById('theme-btn').innerHTML = '&#x2600;';
+            }
+            if (window.voterScene) {
+                window.voterScene.applyTheme(document.body.classList.contains('light-theme') ? 'dark' : 'light');
+            }
+            checkValidity();
+        }
+        initTheme();
+        init();
+    </script>
+</body>
+</html>
+

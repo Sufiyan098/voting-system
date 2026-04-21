@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Analytics Engine | Live Results</title>
+    <link rel="stylesheet" href="/css/style.css">
+    <style>
+        #results-layout {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 60px 20px;
+        }
+
+        .analytics-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 48px;
+            gap: 16px;
+            flex-wrap: wrap;
+        }
+
+        .stat-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 24px;
+            margin-bottom: 48px;
+        }
+
+        .stat-card {
+            padding: 32px;
+            text-align: center;
+        }
+
+        .stat-value {
+            font-size: 48px;
+            font-weight: 800;
+            letter-spacing: -2px;
+            color: #436188;
+            margin-bottom: 8px;
+            text-shadow: 0 1px 0 var(--clay-highlight);
+        }
+
+        .stat-label {
+            font-size: 11px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: var(--text-secondary);
+        }
+
+        .results-panel {
+            padding: 48px;
+        }
+
+        .candidate-result {
+            margin-bottom: 32px;
+        }
+
+        .cand-info {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            margin-bottom: 12px;
+        }
+
+        .cand-name {
+            font-size: 18px;
+            font-weight: 700;
+        }
+
+        .cand-votes {
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--text-secondary);
+        }
+
+        .progress-container {
+            height: 12px;
+            background: linear-gradient(145deg, #eef4fc, #d9e3ef);
+            border: 1px solid var(--glass-border);
+            border-radius: 6px;
+            overflow: hidden;
+            position: relative;
+            box-shadow: inset 2px 2px 4px rgba(166, 182, 203, 0.28);
+        }
+
+        .progress-fill {
+            height: 100%;
+            border-radius: 6px;
+            transition: width 1s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 0 20px rgba(0, 0, 0, 0.2);
+        }
+
+        .empty-state {
+            padding: 100px 0;
+            text-align: center;
+        }
+
+        .sync-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 14px;
+            background: linear-gradient(145deg, #e8f6f0, #d5ece4);
+            border: 1px solid rgba(20, 121, 88, 0.2);
+            color: var(--success);
+            font-size: 10px;
+            font-weight: 700;
+            border-radius: 100px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            box-shadow:
+                -5px -5px 10px var(--clay-highlight),
+                7px 7px 12px var(--clay-shadow);
+        }
+
+        .sync-dot {
+            width: 6px;
+            height: 6px;
+            background: var(--success);
+            border-radius: 50%;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.4; transform: scale(1.2); }
+            100% { opacity: 1; transform: scale(1); }
+        }
+
+        /* PRINT OPTIMIZATION */
+        @media print {
+            .animated-bg, .theme-toggle-btn, .nav-links, #election-select, #export-btn, #print-btn, .sync-badge {
+                display: none !important;
+            }
+            body { background: white !important; color: black !important; }
+            #results-layout { padding: 0 !important; max-width: 100% !important; }
+            .glass-panel { 
+                background: white !important; 
+                color: black !important; 
+                border: 1px solid #eee !important;
+                box-shadow: none !important;
+                backdrop-filter: none !important;
+                padding: 20px !important;
+            }
+            .stat-value { color: #000 !important; font-size: 32px !important; }
+            .progress-container { border: 1px solid #ddd !important; background: #fafafa !important; }
+            .progress-fill { background: #333 !important; }
+            h1 { font-size: 24px !important; color: black !important; }
+        }
+
+        @media (max-width: 900px) {
+            .analytics-header > div:last-child {
+                width: 100%;
+                display: flex;
+                flex-wrap: wrap;
+                justify-content: flex-start;
+            }
+
+            #election-select {
+                width: 100% !important;
+                min-width: 0;
+            }
+
+            .stat-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .results-panel {
+                padding: 26px;
+            }
+
+            #empty-state .glass-panel {
+                width: 100%;
+                padding: 28px 18px !important;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="animated-bg" id="bg"></div>
+
+    <div id="results-layout">
+        <header class="analytics-header">
+            <div>
+                <div class="sync-badge">
+                    <div class="sync-dot"></div>
+                    Live Analytics Link Active
+                </div>
+                <h1 style="font-size: 40px; font-weight: 900; letter-spacing: -1.5px; margin-top: 12px;">Election Intelligence</h1>
+            </div>
+            <div style="display:flex; gap:12px; align-items:center;">
+                <button class="glass-btn" id="print-btn" style="display:none; padding: 10px 15px;" onclick="window.print()">Print</button>
+                <button class="glass-btn primary" id="export-btn" style="display:none; padding: 10px 15px;" onclick="API.exportResults(document.getElementById('election-select').value)">Download Audit</button>
+                <select id="election-select" class="glass-input" style="width: 240px;">
+                    <option value="">Select Target Cycle</option>
+                </select>
+                <div class="nav-links">
+                    <a href="/index.html">Exit</a>
+                </div>
+            </div>
+        </header>
+
+        <div id="analytics-content" style="display: none;">
+            <div class="stat-grid">
+                <div class="glass-panel stat-card">
+                    <div class="stat-value" id="total-votes">0</div>
+                    <div class="stat-label">Total Valid Ballots</div>
+                </div>
+                <div class="glass-panel stat-card">
+                    <div class="stat-value" id="leading-candidate" style="font-size: 24px; padding: 12px 0;">--</div>
+                    <div class="stat-label">Projected Winner</div>
+                </div>
+                <div class="glass-panel stat-card">
+                    <div class="stat-value" id="participation-rate">100%</div>
+                    <div class="stat-label">Integrity Status</div>
+                </div>
+            </div>
+
+            <div class="glass-panel results-panel">
+                <h2 style="font-size: 20px; font-weight: 800; margin-bottom: 32px; letter-spacing: -0.5px;">Ballot Distribution</h2>
+                <div id="results-list"></div>
+            </div>
+        </div>
+
+        <div id="empty-state" class="empty-state">
+            <div class="glass-panel" style="display: inline-block; padding: 48px 80px;">
+                <h3 style="color: var(--text-secondary); margin-bottom: 8px;">Awaiting Uplink</h3>
+                <p style="font-size: 14px; opacity: 0.6;">Select an election cycle to view real-time intelligence.</p>
+            </div>
+        </div>
+    </div>
+
+    <button class="theme-toggle-btn" onclick="toggleTheme()" id="theme-btn">&#x1F319;</button>
+
+    <script src="/js/voting-engine.js"></script>
+    <script>
+        let elections = [];
+
+        async function init() {
+            try {
+                const res = await API.listElections();
+                elections = res.elections || [];
+                const select = document.getElementById('election-select');
+                if (elections.length > 0) {
+                    select.innerHTML = '<option value="">Select Target Cycle</option>' +
+                        elections.map(e => `<option value="${e.id}">${e.name}</option>`).join('');
+                }
+
+                const urlParams = new URLSearchParams(window.location.search);
+                const eid = urlParams.get('election');
+                if (eid) {
+                    select.value = eid;
+                    onElectionChange(eid);
+                }
+            } catch (e) { console.error(e); }
+            createPulses();
+        }
+
+        function onElectionChange(id) {
+            if (!id) {
+                document.getElementById('analytics-content').style.display = 'none';
+                document.getElementById('empty-state').style.display = 'block';
+                document.getElementById('export-btn').style.display = 'none';
+                document.getElementById('print-btn').style.display = 'none';
+                ResultsAPI.stopPolling();
+                return;
+            }
+
+            document.getElementById('analytics-content').style.display = 'block';
+            document.getElementById('empty-state').style.display = 'none';
+            document.getElementById('export-btn').style.display = 'flex';
+            document.getElementById('print-btn').style.display = 'flex';
+
+            ResultsAPI.onUpdate = renderResults;
+            ResultsAPI.poll(id);
+        }
+
+        function renderResults(data) {
+            const results = data.results || [];
+            const total = data.total_votes || 0;
+            document.getElementById('total-votes').textContent = total;
+
+            if (results.length > 0) {
+                const leading = results.reduce((prev, curr) => (prev.votes > curr.votes) ? prev : curr);
+                document.getElementById('leading-candidate').textContent = total > 0 ? leading.name : 'Awaiting Data';
+            }
+
+            const list = document.getElementById('results-list');
+            list.innerHTML = results.sort((a, b) => b.votes - a.votes).map(r => {
+                const pct = total > 0 ? ((r.votes / total) * 100).toFixed(1) : 0;
+                return `
+                    <div class="candidate-result">
+                        <div class="cand-info">
+                            <div class="cand-name">
+                                ${r.name} 
+                                <span style="font-size: 11px; color: var(--text-secondary); font-weight: 500; margin-left: 8px;">
+                                    ${r.party || 'Independent'}
+                                </span>
+                            </div>
+                            <div class="cand-votes">${r.votes} Ballots (${pct}%)</div>
+                        </div>
+                        <div class="progress-container">
+                            <div class="progress-fill" style="width: ${pct}%; background: ${r.color || 'var(--accent)'}; box-shadow: 0 0 15px ${r.color || 'var(--accent)'}44;"></div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function createPulses() {
+            const bg = document.getElementById('bg');
+            for (let i = 0; i < 8; i++) {
+                const p = document.createElement('div');
+                p.className = 'data-pulse';
+                p.style.setProperty('--x', Math.random() * 100 + 'vw');
+                p.style.setProperty('--d', (Math.random() * 6 + 4) + 's');
+                bg.appendChild(p);
+            }
+        }
+
+        function toggleTheme() {
+            const body = document.body;
+            const isDark = body.classList.contains('light-theme');
+            if (isDark) {
+                body.classList.remove('light-theme');
+                localStorage.setItem('theme', 'dark');
+                document.getElementById('theme-btn').innerHTML = '&#x1F319;';
+            } else {
+                body.classList.add('light-theme');
+                localStorage.setItem('theme', 'light');
+                document.getElementById('theme-btn').innerHTML = '&#x2600;';
+            }
+        }
+
+        function initTheme() {
+            const theme = localStorage.getItem('theme') || 'dark';
+            if (theme === 'light') {
+                document.body.classList.add('light-theme');
+                document.getElementById('theme-btn').innerHTML = '&#x2600;';
+            }
+        }
+        initTheme();
+
+        document.getElementById('election-select').addEventListener('change', e => {
+            onElectionChange(e.target.value);
+            const url = new URL(window.location);
+            url.searchParams.set('election', e.target.value);
+            window.history.pushState({}, '', url);
+        });
+
+        init();
+    </script>
+</body>
+</html>
+
