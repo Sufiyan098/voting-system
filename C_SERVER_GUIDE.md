@@ -33,6 +33,7 @@ The goal is: if someone has never built a server before, they can still understa
 | 11 | `#define PORT 8080` | HTTP port used by this server. |
 | 12 | `#define BUFFER_SIZE 8192` | Max request read size in bytes. |
 | 13 | `#define WWW_DIR "www"` | Root folder for static files. |
+
 | 14 | *(blank)* | Visual spacing. |
 | 15 | `static int send_response(...)` | Start of helper that sends HTTP response. |
 | 16 | `char header[512];` | Stack buffer for HTTP header text. |
